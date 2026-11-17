@@ -35,7 +35,7 @@ Trabaja un hito a la vez. No avances sin que el anterior funcione.
 - `suggest_projects`: subcarpetas del workspace con `.sln`, `.slnx`,
   `.csproj` o `package.json` que aún no están agregadas (vacío si no hay workspace).
 
-## Hito 3: escanear .NET
+## Hito 3: escanear .NET ✅
 - `check_tools`: qué herramientas faltan, mostrado en la interfaz.
 - Cola en Rust, un escaneo a la vez, sin duplicados. Comandos `scan_project`, `cancel_scan`.
 - Eventos `scan://status` y `scan://log` con los tipos definidos en CLAUDE.md.
@@ -45,19 +45,22 @@ Trabaja un hito a la vez. No avances sin que el anterior funcione.
 - Cancelar mata el árbol de procesos y borra `.sonarqube`.
 - Guardar fecha y resultado del último escaneo (respaldo si Sonar no responde).
 
-## Hito 4: escanear JS/TS
+## Hito 4: escanear JS/TS ✅
 - Mismo flujo con `sonar-scanner`, token por variable de entorno `SONAR_TOKEN`.
   Un solo paso visible: "Analizando".
 
-## Hito 5: SonarQube
+## Hito 5: SonarQube ✅
 - Indicador "SonarQube en línea" en la cabecera.
 - Crear el proyecto en Sonar al agregarlo (si se marcó la opción).
 - Chip del quality gate y fecha del último análisis desde la API.
 - Tras un escaneo, esperar a `api/ce` y refrescar la fila.
 - Aviso claro si el token es inválido (401).
 
-## Hito 6: pulido y entrega
+## Hito 6: pulido y entrega ✅
 - Notificación al terminar un escaneo con la app en segundo plano.
 - "Escanear todos".
 - Pantalla de configuración (editar lo creado en el Hito 2).
 - Íconos y `npm run tauri build` (dmg en macOS, msi en Windows).
+
+> Hitos 3–6: compilan en macOS y Windows y pasan los tests, pero no se
+> probaron todavía contra un SonarQube real ni se generó el `.msi` en Windows.
