@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AddProjectDialog } from "./components/AddProjectDialog";
+import { AddProjectDialog, type AddOptions } from "./components/AddProjectDialog";
 import { PlayIcon, PlusIcon } from "./components/icons";
 import { ProjectList } from "./components/ProjectList";
 import { LogDialog } from "./components/LogDialog";
@@ -11,12 +11,18 @@ import {
   errorText,
   listProjects,
   onScanStatus,
+  onSonarProject,
   removeProject,
   scanProject,
   scanStatuses,
+  sonarCreateProject,
+  sonarProjects,
+  sonarStatus,
   type Project,
   type ProjectView,
   type ScanStatus,
+  type SonarProject,
+  type SonarStatus,
   type ToolCheck,
 } from "./lib/tauri";
 
@@ -32,6 +38,39 @@ function App() {
   const [statuses, setStatuses] = useState<Record<string, ScanStatus>>({});
   const [tools, setTools] = useState<ToolCheck[]>([]);
   const [logId, setLogId] = useState<string | null>(null);
+  // Lo que dice SonarQube. Si no responde, se usa la fecha guardada localmente.
+  const [sonar, setSonar] = useState<SonarStatus | null>(null);
+  const [sonarInfo, setSonarInfo] = useState<Record<string, SonarProject> | null>(null);
+
+  const refreshSonar = useCallback(async () => {
+    try {
+      const status = await sonarStatus();
+      setSonar(status);
+      if (!status.online || status.tokenValid === false) {
+        setSonarInfo(null);
+        return;
+      }
+      const list = await sonarProjects();
+      setSonarInfo(Object.fromEntries(list.map((p) => [p.id, p])));
+    } catch {
+      setSonarInfo(null);
+    }
+  }, []);
+
+  // Al abrir y cada 30 s: ¿SonarQube está en línea? ¿El token sirve?
+  useEffect(() => {
+    refreshSonar();
+    const timer = window.setInterval(refreshSonar, 30_000);
+    return () => window.clearInterval(timer);
+  }, [refreshSonar]);
+
+  // Rust avisa cuando SonarQube terminó de procesar un análisis.
+  useEffect(() => {
+    const unlisten = onSonarProject((p) => setSonarInfo((m) => (m ? { ...m, [p.id]: p } : m)));
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, []);
 
   const reload = useCallback(async () => {
     try {
@@ -101,11 +140,21 @@ function App() {
     }
   };
 
-  const added = async (project: Project) => {
+  const added = async (project: Project, options: AddOptions) => {
     setAdding(false);
     await reload();
     setNewId(project.id);
-    setSnack(`${project.name} se agregó`);
+    let message = `${project.name} se agregó`;
+    if (options.create) {
+      try {
+        await sonarCreateProject(project.id);
+      } catch (e) {
+        message += `, pero no se pudo crear en SonarQube: ${errorText(e)}`;
+      }
+    }
+    setSnack(message);
+    if (options.scan) await scan(project.id);
+    refreshSonar();
   };
 
   const closeSnack = useCallback(() => {
@@ -113,13 +162,21 @@ function App() {
     setNewId(null);
   }, []);
 
-  // El gate llega desde SonarQube en el Hito 5. Por ahora la fecha es la guardada localmente.
-  const views: ProjectView[] = projects.map((p) => ({
-    id: p.id,
-    name: p.name,
-    gate: "none",
-    lastScan: p.lastScan ? new Date(p.lastScan.at).toISOString() : null,
-  }));
+  // La API de SonarQube manda; la fecha local solo si SonarQube no respondió.
+  const views: ProjectView[] = projects.map((p) => {
+    const info = sonarInfo?.[p.id];
+    if (sonarInfo) {
+      return { id: p.id, name: p.name, gate: info?.gate ?? "none", lastScan: info?.analysisDate ?? null };
+    }
+    return {
+      id: p.id,
+      name: p.name,
+      gate: "none",
+      lastScan: p.lastScan ? new Date(p.lastScan.at).toISOString() : null,
+    };
+  });
+  const sonarText = !sonar ? "Comprobando SonarQube" : sonar.online ? "SonarQube en línea" : "SonarQube sin conexión";
+  const sonarDot = !sonar ? "status__dot status__dot--unknown" : sonar.online ? "status__dot" : "status__dot status__dot--off";
   const logProject = logId ? projects.find((p) => p.id === logId) : undefined;
   const count = projects.length === 1 ? "1 proyecto" : `${projects.length} proyectos`;
 
@@ -128,7 +185,10 @@ function App() {
       <header className="header">
         <div className="header__title">
           <h1>Proyectos</h1>
-          <span className="status">{count}</span>
+          <span className="status" role="status">
+            <span className={sonarDot} aria-hidden="true" />
+            {sonarText}, {count}
+          </span>
         </div>
         <div className="header__actions">
           <button type="button" className="btn btn--outlined btn--icon" onClick={() => setAdding(true)}>
@@ -143,6 +203,13 @@ function App() {
       </header>
 
       <ToolsBanner tools={tools} />
+
+      {sonar?.tokenValid === false && (
+        <p className="banner" role="alert">
+          El token de SonarQube no es válido. Genera uno nuevo en SonarQube (Mi cuenta → Seguridad) y guárdalo en el
+          archivo del token.
+        </p>
+      )}
 
       {loadError && (
         <p className="banner" role="alert">

@@ -680,3 +680,45 @@ a {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
+
+/* ---------- Indicador de SonarQube ---------- */
+.status__dot--off {
+  background: transparent;
+  border: 2px solid var(--fail-fg);
+  box-sizing: border-box;
+}
+.status__dot--unknown {
+  background: transparent;
+  border: 2px solid var(--outline);
+  box-sizing: border-box;
+}
+
+/* ---------- Casillas del diálogo ---------- */
+.checks {
+  display: flex;
+  flex-direction: column;
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+  accent-color: var(--primary);
+}
+.check__text {
+  display: flex;
+  flex-direction: column;
+  font-size: 16px;
+  line-height: 24px;
+}
+.check__help {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--on-surface-variant);
+}

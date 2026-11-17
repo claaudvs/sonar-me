@@ -324,6 +324,17 @@ async fn worker(app: AppHandle) {
 
         let final_status = run_scan(&app, &id, cancel).await;
         record_last_scan(&app, &id, final_status.state).await;
+        if final_status.state == ScanState::Ok {
+            // SonarQube procesa el análisis unos segundos después: se espera
+            // aparte (sin frenar la cola) y luego se refresca la fila.
+            let task = app
+                .state::<Scanner>()
+                .lock()
+                .logs
+                .get(&id)
+                .and_then(|log| log.lines.iter().rev().find_map(|l| crate::sonar::ce_task_id(l)));
+            crate::sonar::spawn_refresh(&app, id.clone(), task);
+        }
         // Estado final y "ya no está activo" bajo el mismo candado: así un
         // "Escanear" pulsado justo ahora no queda tapado por el estado final.
         let scanner = app.state::<Scanner>();

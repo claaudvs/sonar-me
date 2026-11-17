@@ -11,9 +11,15 @@ import {
 } from "../lib/tauri";
 import { CheckIconLarge, FolderIcon, RadioIcon } from "./icons";
 
+/** Qué hacer después de agregar. */
+export interface AddOptions {
+  create: boolean;
+  scan: boolean;
+}
+
 interface Props {
   onClose: () => void;
-  onAdded: (project: Project) => void;
+  onAdded: (project: Project, options: AddOptions) => void;
 }
 
 const KIND_LABEL = { dotnet: "Proyecto .NET", js: "Proyecto JS / TS" } as const;
@@ -174,7 +180,7 @@ function ConfirmStep({
 }: {
   info: FolderInfo;
   onBack: () => void;
-  onAdded: (project: Project) => void;
+  onAdded: (project: Project, options: AddOptions) => void;
 }) {
   const titleId = useId();
   const id = useId();
@@ -184,6 +190,8 @@ function ConfirmStep({
   const [layer, setLayer] = useState<Layer>(info.layer);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [create, setCreate] = useState(true);
+  const [scan, setScan] = useState(true);
   const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => nameRef.current?.focus(), []);
@@ -192,7 +200,7 @@ function ConfirmStep({
     setBusy(true);
     setError(null);
     try {
-      onAdded(await addProject({ path: info.path, name, key, solution, layer }));
+      onAdded(await addProject({ path: info.path, name, key, solution, layer }), { create, scan });
     } catch (e) {
       setError(errorText(e));
       setBusy(false);
@@ -286,6 +294,23 @@ function ConfirmStep({
           </div>
         </fieldset>
 
+        <div className="checks">
+          <label className="check">
+            <input type="checkbox" checked={create} onChange={(e) => setCreate(e.target.checked)} />
+            <span className="check__text">
+              <span>Crear el proyecto en SonarQube</span>
+              <span className="check__help">Si ya existe con esa clave, solo se vincula.</span>
+            </span>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={scan} onChange={(e) => setScan(e.target.checked)} />
+            <span className="check__text">
+              <span>Escanear al terminar</span>
+              <span className="check__help">El primer escaneo tarda más porque compila toda la solución.</span>
+            </span>
+          </label>
+        </div>
+
         {error && (
           <p className="dialog__error" role="alert">
             {error}
@@ -297,7 +322,7 @@ function ConfirmStep({
             Atrás
           </button>
           <button type="submit" className="btn btn--filled" disabled={busy}>
-            Agregar proyecto
+            {scan ? "Agregar y escanear" : "Agregar proyecto"}
           </button>
         </div>
       </form>

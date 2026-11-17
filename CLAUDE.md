@@ -22,7 +22,8 @@ escaneo y un botón Escanear. Permite agregar proyectos eligiendo su carpeta.
 - Comandos (`#[tauri::command]`): `list_projects`, `inspect_folder`,
   `add_project`, `remove_project`, `suggest_projects`, `get_settings`,
   `save_settings`, `check_tools`, `scan_project`, `scan_all`,
-  `cancel_scan`, `scan_log`, `scan_statuses`, `sonar_status`, `sonar_create_project`.
+  `cancel_scan`, `scan_log`, `scan_statuses`, `sonar_status`, `sonar_create_project`,
+  `sonar_projects` (gate y fecha de análisis de todos los proyectos).
 - Eventos de Rust a la interfaz (mismos tipos en Rust y en `src/lib/tauri.ts`):
   - `scan://status` → `{ id, state, step, totalSteps, label }`, con
     `state` = `queued | running | ok | error | cancelled`; `step` empieza en 1.
@@ -31,6 +32,8 @@ escaneo y un botón Escanear. Permite agregar proyectos eligiendo su carpeta.
   Rust guarda también el log del último escaneo de cada proyecto en memoria
   para que `scan_log(id)` lo entregue (`{ lines, next }`) al abrir el panel de log.
   `scan_statuses` devuelve el estado actual de todos los escaneos al montar la interfaz.
+  - `sonar://project` → `{ id, gate, analysisDate }` cuando SonarQube terminó
+    de procesar un análisis (`gate` = `pass | fail | none`).
 - Configuración (`workspace`, `sonarUrl`, `tokenFile`, opcionales `javaHome`
   y `scannerBin`) en el plugin `store`. Nada específico de una empresa
   (prefijos de carpetas, rutas personales) va en el código.

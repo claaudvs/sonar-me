@@ -121,6 +121,27 @@ export const cancelScan = (id: string) => invoke<void>("cancel_scan", { id });
 export const scanLog = (id: string) => invoke<ScanLogSnapshot>("scan_log", { id });
 export const scanStatuses = () => invoke<ScanStatus[]>("scan_statuses");
 
+export interface SonarStatus {
+  online: boolean;
+  /** null = no se pudo comprobar (sin conexión o sin token). */
+  tokenValid: boolean | null;
+  hasToken: boolean;
+}
+
+/** Datos de un proyecto según SonarQube (también llega por `sonar://project`). */
+export interface SonarProject {
+  id: string;
+  gate: Gate;
+  /** Fecha ISO del último análisis; null = "Sin análisis". */
+  analysisDate: string | null;
+}
+
+export const sonarStatus = () => invoke<SonarStatus>("sonar_status");
+export const sonarCreateProject = (id: string) => invoke<void>("sonar_create_project", { id });
+export const sonarProjects = () => invoke<SonarProject[]>("sonar_projects");
+export const onSonarProject = (cb: (p: SonarProject) => void): Promise<UnlistenFn> =>
+  listen<SonarProject>("sonar://project", (e) => cb(e.payload));
+
 export const onScanStatus = (cb: (s: ScanStatus) => void): Promise<UnlistenFn> =>
   listen<ScanStatus>("scan://status", (e) => cb(e.payload));
 export const onScanLog = (cb: (l: ScanLogLine) => void): Promise<UnlistenFn> =>

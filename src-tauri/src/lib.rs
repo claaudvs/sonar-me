@@ -2,6 +2,7 @@ mod paths;
 mod projects;
 mod scanner;
 mod settings;
+mod sonar;
 mod state;
 mod tools;
 
@@ -32,6 +33,7 @@ pub fn run() {
             let state = state::AppState::load(app.handle())?;
             app.manage(state);
             app.manage(scanner::Scanner::default());
+            app.manage(sonar::Sonar::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -47,6 +49,9 @@ pub fn run() {
             scanner::cancel_scan,
             scanner::scan_log,
             scanner::scan_statuses,
+            sonar::sonar_status,
+            sonar::sonar_create_project,
+            sonar::sonar_projects,
         ])
         .build(tauri::generate_context!())
         .expect("error al iniciar la aplicación")
