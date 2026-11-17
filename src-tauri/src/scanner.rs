@@ -9,8 +9,10 @@
 //!    salida con `scan://log` (con el token ya cambiado por `****`).
 
 use std::collections::{HashMap, VecDeque};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -28,6 +30,10 @@ use crate::state::AppState;
 const MAX_LOG_LINES: usize = 20_000;
 
 const DOTNET_STEPS: [&str; 3] = ["Preparando", "Compilando", "Publicando"];
+const JS_STEPS: [&str; 1] = ["Analizando"];
+
+/// Exclusiones del análisis JS/TS.
+const JS_EXCLUSIONS: &str = "**/node_modules/**,**/__test__/**,**/.next/**,**/public/**,**/*.test.*,**/*.spec.*";
 
 // ---------------------------------------------------------------- tipos compartidos con React
 
@@ -174,7 +180,15 @@ fn log(app: &AppHandle, id: &str, line: impl Into<String>) {
 fn total_steps(kind: ProjectKind) -> u32 {
     match kind {
         ProjectKind::Dotnet => DOTNET_STEPS.len() as u32,
-        ProjectKind::Js => 1,
+        ProjectKind::Js => JS_STEPS.len() as u32,
+    }
+}
+
+/// Nombre del primer paso (el que se muestra mientras se prepara el escaneo).
+fn first_label(kind: ProjectKind) -> &'static str {
+    match kind {
+        ProjectKind::Dotnet => DOTNET_STEPS[0],
+        ProjectKind::Js => JS_STEPS[0],
     }
 }
 
@@ -379,7 +393,7 @@ async fn run_scan(app: &AppHandle, id: &str, mut cancel: watch::Receiver<bool>) 
         return status(ScanState::Error, 1, 1, "Preparando");
     };
     let total = total_steps(project.kind);
-    set_status(app, status(ScanState::Running, 1, total, DOTNET_STEPS[0]));
+    set_status(app, status(ScanState::Running, 1, total, first_label(project.kind)));
     log(app, id, format!("Proyecto {} ({})", project.name, project.path.display()));
 
     let token = paths::read_token(&settings.token_file);
@@ -387,7 +401,7 @@ async fn run_scan(app: &AppHandle, id: &str, mut cancel: watch::Receiver<bool>) 
         Ok(plan) => plan,
         Err(e) => {
             log(app, id, format!("✖ {e}"));
-            return status(ScanState::Error, 1, total, DOTNET_STEPS[0]);
+            return status(ScanState::Error, 1, total, first_label(project.kind));
         }
     };
     // `build_plan` ya verificó que hay token. Se comparte (`Arc`) con las
@@ -399,7 +413,7 @@ async fn run_scan(app: &AppHandle, id: &str, mut cancel: watch::Receiver<bool>) 
             "✖ No se pudo borrar {} de un escaneo anterior. Cierra Visual Studio u otras compilaciones de este proyecto y vuelve a intentar.",
             plan.cleanup
         ));
-        return status(ScanState::Error, 1, total, DOTNET_STEPS[0]);
+        return status(ScanState::Error, 1, total, first_label(project.kind));
     }
 
     let mut result = status(ScanState::Ok, total, total, "Listo");
@@ -444,7 +458,7 @@ async fn run_scan(app: &AppHandle, id: &str, mut cancel: watch::Receiver<bool>) 
 
 struct Plan {
     steps: Vec<Step>,
-    env: Vec<(String, String)>,
+    env: Vec<(&'static str, OsString)>,
     /// Carpeta temporal del escáner, que se borra antes y después.
     cleanup: &'static str,
 }
@@ -457,11 +471,12 @@ fn build_plan(project: &Project, settings: &crate::settings::Settings, token: Op
     let token = token.ok_or_else(|| {
         format!("No hay token de SonarQube: guárdalo en {} o define la variable SONAR_TOKEN.", settings.token_file)
     })?;
-    let java_home = paths::find_java_home(settings.java_home.as_deref())
-        .ok_or("No se encontró Java. Indica javaHome en la configuración.")?;
+    let java_home = paths::find_java_home(settings.java_home.as_deref());
+    const NO_JAVA: &str = "No se encontró Java. Indica javaHome en la configuración.";
 
     match project.kind {
         ProjectKind::Dotnet => {
+            let java_home = java_home.ok_or(NO_JAVA)?;
             let scanner = paths::which("dotnet-sonarscanner").ok_or(
                 "No se encontró «dotnet-sonarscanner». Instálalo con: dotnet tool install --global dotnet-sonarscanner",
             )?;
@@ -493,7 +508,52 @@ fn build_plan(project: &Project, settings: &crate::settings::Settings, token: Op
                 cleanup: ".sonarqube",
             })
         }
-        ProjectKind::Js => Err("El escaneo de proyectos JS/TS todavía no está disponible.".into()),
+        ProjectKind::Js => {
+            let scanner = paths::find_sonar_scanner(settings.scanner_bin.as_deref()).ok_or(
+                "No se encontró «sonar-scanner». Descomprímelo en ~/tools/sonar-scanner-<versión> o indica scannerBin en la configuración.",
+            )?;
+            // La carpeta guardada al agregar, si todavía existe; si no, `src` o `.`.
+            let sources = project
+                .sources
+                .clone()
+                .filter(|s| project.path.join(s).is_dir())
+                .unwrap_or_else(|| if project.path.join("src").is_dir() { "src" } else { "." }.to_string());
+            // El escáner de cada sistema trae su propio Java (`jre/` junto a `bin/`):
+            // si no hay otro, se usa ese.
+            let embedded_jre = scanner
+                .parent()
+                .and_then(Path::parent)
+                .map(|dir| paths::java_exe(&dir.join("jre")).is_file())
+                .unwrap_or(false);
+            if java_home.is_none() && !embedded_jre {
+                return Err(NO_JAVA.into());
+            }
+            let args = vec![
+                format!("-Dsonar.projectKey={}", project.key),
+                format!("-Dsonar.projectName={}", project.name),
+                format!("-Dsonar.sources={sources}"),
+                format!("-Dsonar.host.url={}", settings.sonar_url),
+                format!("-Dsonar.exclusions={JS_EXCLUSIONS}"),
+                "-Dsonar.javascript.node.maxspace=4096".to_string(),
+            ];
+            Ok(Plan {
+                steps: vec![Step { label: JS_STEPS[0], name: "sonar-scanner", program: scanner, args }],
+                // El token va por variable de entorno y no como argumento,
+                // para que no se vea en la lista de procesos (`ps`).
+                env: {
+                    let mut env = vec![("SONAR_TOKEN", OsString::from(token))];
+                    if let Some(home) = java_home {
+                        env.push(("JAVA_HOME", home.into_os_string()));
+                    }
+                    // Sin consola, Java en Windows escribe en cp1252: pedir UTF-8
+                    // para que los acentos se vean bien en el log.
+                    #[cfg(windows)]
+                    env.push(("SONAR_SCANNER_OPTS", OsString::from("-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8")));
+                    env
+                },
+                cleanup: ".scannerwork",
+            })
+        }
     }
 }
 
@@ -558,7 +618,7 @@ async fn run_step(
     id: &str,
     dir: &Path,
     step: &Step,
-    env: &[(String, String)],
+    env: &[(&'static str, OsString)],
     token: &Arc<str>,
     cancel: &mut watch::Receiver<bool>,
 ) -> StepEnd {
@@ -591,9 +651,12 @@ async fn run_step(
 
     let stdout = child.inner().stdout.take();
     let stderr = child.inner().stderr.take();
+    // En Windows el `.bat` pasa por cmd.exe, que a veces devuelve 0 aunque
+    // el escáner falló. Por eso también se mira si la salida dice "EXECUTION FAILURE".
+    let failure_seen = Arc::new(AtomicBool::new(false));
     let readers = [
-        stdout.map(|s| spawn_reader(app, id, s, token.clone())),
-        stderr.map(|s| spawn_reader(app, id, s, token.clone())),
+        stdout.map(|s| spawn_reader(app, id, s, token.clone(), failure_seen.clone())),
+        stderr.map(|s| spawn_reader(app, id, s, token.clone(), failure_seen.clone())),
     ];
 
     // `biased`: si el programa ya terminó, eso gana sobre un cancelar simultáneo.
@@ -632,6 +695,9 @@ async fn run_step(
             abort.abort();
         }
     }
+    if matches!(end, StepEnd::Ok) && failure_seen.load(Ordering::Relaxed) {
+        return StepEnd::Failed(format!("«{}» informó EXECUTION FAILURE", step.label));
+    }
     end
 }
 
@@ -641,6 +707,7 @@ fn spawn_reader<R>(
     id: &str,
     stream: R,
     token: Arc<str>,
+    failure_seen: Arc<AtomicBool>,
 ) -> tokio::task::JoinHandle<()>
 where
     R: AsyncRead + Unpin + Send + 'static,
@@ -661,6 +728,9 @@ where
                     // de Windows), se ven caracteres raros en vez de fallar.
                     let text = String::from_utf8_lossy(&buf);
                     let text = text.trim_end_matches(['\n', '\r']);
+                    if text.contains("EXECUTION FAILURE") {
+                        failure_seen.store(true, Ordering::Relaxed);
+                    }
                     log(&app, &id, mask(&token, text));
                 }
             }

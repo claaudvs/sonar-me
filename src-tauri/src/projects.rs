@@ -266,6 +266,10 @@ pub async fn add_project(
     if name.is_empty() {
         return Err("El nombre no puede estar vacío.".into());
     }
+    // Saltos de línea o comillas rompen los argumentos del escáner en Windows.
+    if name.chars().any(|c| c.is_control() || c == '"') {
+        return Err("El nombre no puede tener comillas dobles ni saltos de línea.".into());
+    }
     let key = project.key.trim().to_string();
     validate_key(&key)?;
 

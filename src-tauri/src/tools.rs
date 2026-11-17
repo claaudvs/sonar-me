@@ -55,7 +55,7 @@ pub async fn check_tools(state: State<'_, AppState>) -> Result<Vec<ToolCheck>, S
             check(
                 "Java",
                 paths::find_java_home(settings.java_home.as_deref()).map(show),
-                "Se busca en ~/.sonar/cache (el escáner lo descarga la primera vez) y en JAVA_HOME. También puedes indicar javaHome en la configuración.".into(),
+                "Necesario para proyectos .NET (los JS/TS pueden usar el Java que trae sonar-scanner). Se busca en ~/.sonar/cache (el escáner lo descarga la primera vez) y en JAVA_HOME. También puedes indicar javaHome en la configuración.".into(),
                 true,
             ),
             check(
