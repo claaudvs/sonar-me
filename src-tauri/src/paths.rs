@@ -249,9 +249,64 @@ pub fn find_sonar_scanner(configured: Option<&str>) -> Option<std::path::PathBuf
     which(name)
 }
 
+// ---------------------------------------------------------------- git
+
+/// Rama git actual de una carpeta, leyendo `.git/HEAD` (sin ejecutar `git`).
+/// Busca el repositorio en la carpeta y en sus carpetas padre, porque el
+/// proyecto puede estar dentro de un repositorio más grande.
+/// Con HEAD "suelto" (detached) devuelve los primeros 7 caracteres del commit.
+pub fn git_branch(dir: &std::path::Path) -> Option<String> {
+    let git_dir = dir.ancestors().find_map(|d| {
+        let dot_git = d.join(".git");
+        if dot_git.is_dir() {
+            return Some(dot_git);
+        }
+        // Worktrees y submódulos: `.git` es un archivo "gitdir: <ruta>".
+        let text = std::fs::read_to_string(&dot_git).ok()?;
+        let target = text.trim().strip_prefix("gitdir:")?.trim();
+        Some(d.join(target))
+    })?;
+    parse_head(&std::fs::read_to_string(git_dir.join("HEAD")).ok()?)
+}
+
+fn parse_head(head: &str) -> Option<String> {
+    let head = head.trim();
+    if let Some(reference) = head.strip_prefix("ref:") {
+        let reference = reference.trim();
+        return Some(reference.strip_prefix("refs/heads/").unwrap_or(reference).to_string());
+    }
+    let sha: String = head.chars().take(7).collect();
+    (sha.len() == 7 && sha.chars().all(|c| c.is_ascii_hexdigit())).then_some(sha)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rama_desde_head() {
+        assert_eq!(parse_head("ref: refs/heads/candidate/RC.1.2.0\n").as_deref(), Some("candidate/RC.1.2.0"));
+        assert_eq!(parse_head("3f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39").as_deref(), Some("3f2a9c1"));
+        assert_eq!(parse_head("basura"), None);
+    }
+
+    #[test]
+    fn rama_en_carpeta_hija_y_worktree() {
+        let base = std::env::temp_dir().join(format!("sonar-local-git-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("repo/.git")).unwrap();
+        std::fs::create_dir_all(base.join("repo/apps/web")).unwrap();
+        std::fs::write(base.join("repo/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        assert_eq!(git_branch(&base.join("repo/apps/web")).as_deref(), Some("main"));
+
+        std::fs::create_dir_all(base.join("repo/.git/worktrees/wt")).unwrap();
+        std::fs::write(base.join("repo/.git/worktrees/wt/HEAD"), "ref: refs/heads/feature/x\n").unwrap();
+        std::fs::create_dir_all(base.join("wt")).unwrap();
+        std::fs::write(base.join("wt/.git"), "gitdir: ../repo/.git/worktrees/wt\n").unwrap();
+        assert_eq!(git_branch(&base.join("wt")).as_deref(), Some("feature/x"));
+
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn orden_de_versiones() {

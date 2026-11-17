@@ -54,6 +54,8 @@ export interface ProjectView {
   gate: Gate;
   /** Fecha ISO del último análisis, o null si nunca se escaneó. */
   lastScan: string | null;
+  /** Rama git actual, o null si la carpeta no está en un repositorio. */
+  branch: string | null;
 }
 
 // ---------------------------------------------------------------- Rust ↔ React
@@ -72,6 +74,8 @@ export interface Project {
   sources?: string;
   layer: Layer;
   lastScan?: LastScan;
+  /** Rama git actual de la carpeta (la calcula Rust al listar). */
+  branch?: string;
 }
 
 /** Lo que Rust detecta en una carpeta (valores sugeridos). */

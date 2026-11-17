@@ -50,6 +50,10 @@ pub struct Project {
     /// si SonarQube no responde).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_scan: Option<LastScan>,
+    /// Rama git actual de la carpeta. Se calcula en `list_projects`; en el
+    /// estado guardado siempre es `None`, así que nunca se escribe a disco.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
 }
 
 /// Lo que se detecta al inspeccionar una carpeta (valores sugeridos).
@@ -242,7 +246,16 @@ fn new_id(existing: &[Project]) -> String {
 
 #[tauri::command]
 pub async fn list_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
-    Ok(state.projects.lock().await.clone())
+    let mut projects = state.projects.lock().await.clone();
+    // Leer la rama es leer archivos: se hace fuera del hilo async.
+    tauri::async_runtime::spawn_blocking(move || {
+        for p in &mut projects {
+            p.branch = paths::git_branch(&p.path);
+        }
+        projects
+    })
+    .await
+    .map_err(|e| format!("No se pudo leer la lista de proyectos: {e}"))
 }
 
 #[tauri::command]
@@ -300,6 +313,7 @@ pub async fn add_project(
         sources: info.sources,
         layer: project.layer,
         last_scan: None,
+        branch: None,
     };
     projects.push(new.clone());
     if let Err(e) = state.save_projects(&projects) {

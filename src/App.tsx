@@ -95,6 +95,12 @@ function App() {
     refreshTools();
   }, [reload, refreshTools]);
 
+  // Al volver a la app se recarga la lista: la rama git pudo cambiar.
+  useEffect(() => {
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
+  }, [reload]);
+
   // Primero se escucha y luego se pide el estado actual, para no perder cambios.
   useEffect(() => {
     let alive = true;
@@ -181,13 +187,20 @@ function App() {
   const views: ProjectView[] = projects.map((p) => {
     const info = sonarInfo?.[p.id];
     if (sonarInfo) {
-      return { id: p.id, name: p.name, gate: info?.gate ?? "none", lastScan: info?.analysisDate ?? null };
+      return {
+        id: p.id,
+        name: p.name,
+        gate: info?.gate ?? "none",
+        lastScan: info?.analysisDate ?? null,
+        branch: p.branch ?? null,
+      };
     }
     return {
       id: p.id,
       name: p.name,
       gate: "none",
       lastScan: p.lastScan ? new Date(p.lastScan.at).toISOString() : null,
+      branch: p.branch ?? null,
     };
   });
   const sonarText = !sonar ? "Comprobando SonarQube" : sonar.online ? "SonarQube en línea" : "SonarQube sin conexión";

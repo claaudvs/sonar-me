@@ -2,7 +2,7 @@ import type { ProjectView, ScanStatus } from "../lib/tauri";
 import { formatDate } from "../lib/format";
 import { GateChip } from "./GateChip";
 import { ScanButton } from "./ScanButton";
-import { LogIcon, TrashIcon } from "./icons";
+import { BranchIcon, ClockIcon, LogIcon, TrashIcon } from "./icons";
 
 interface Props {
   project: ProjectView;
@@ -15,7 +15,8 @@ interface Props {
   isNew?: boolean;
 }
 
-function subtitle(project: ProjectView, status?: ScanStatus): string {
+/** Texto de estado del escaneo, o null si no hay nada activo ni fallido. */
+function scanText(status?: ScanStatus): string | null {
   switch (status?.state) {
     case "running":
       return `${status.label}, paso ${status.step} de ${status.totalSteps}`;
@@ -24,8 +25,37 @@ function subtitle(project: ProjectView, status?: ScanStatus): string {
     case "error":
       return status.label ? `Falló: ${status.label.toLowerCase()}, paso ${status.step} de ${status.totalSteps}` : "Falló el escaneo";
     default:
-      return project.lastScan ? `Último escaneo: ${formatDate(project.lastScan)}` : "Nunca escaneado";
+      return null;
   }
+}
+
+/** Reloj + fecha del último escaneo | rama + nombre de la rama git. */
+function Meta({ project }: { project: ProjectView }) {
+  return (
+    <span className="row__meta">
+      <span className="row__meta-item" title="Último escaneo">
+        <ClockIcon />
+        {project.lastScan ? (
+          <>
+            <span className="sr-only">Último escaneo: </span>
+            {formatDate(project.lastScan)}
+          </>
+        ) : (
+          "Nunca escaneado"
+        )}
+      </span>
+      {project.branch && (
+        <>
+          <span className="row__meta-sep" aria-hidden="true" />
+          <span className="row__meta-item row__meta-item--branch" title={`Rama: ${project.branch}`}>
+            <BranchIcon />
+            <span className="sr-only">Rama: </span>
+            <span className="row__branch">{project.branch}</span>
+          </span>
+        </>
+      )}
+    </span>
+  );
 }
 
 export function ProjectRow({ project, status, onScan, onCancel, onRemove, onLog, isNew }: Props) {
@@ -42,7 +72,11 @@ export function ProjectRow({ project, status, onScan, onCancel, onRemove, onLog,
             <GateChip gate={project.gate} scanState={state} />
             {isNew && <span className="badge">Nuevo</span>}
           </div>
-          <span className={state === "error" ? "row__sub row__sub--error" : "row__sub"}>{subtitle(project, status)}</span>
+          {scanText(status) ? (
+            <span className={state === "error" ? "row__sub row__sub--error" : "row__sub"}>{scanText(status)}</span>
+          ) : (
+            <Meta project={project} />
+          )}
         </div>
         <button
           type="button"

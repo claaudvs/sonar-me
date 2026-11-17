@@ -134,3 +134,14 @@ export function SettingsIcon() {
     </svg>
   );
 }
+
+export function BranchIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="4.5" cy="3.5" r="1.6" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="4.5" cy="12.5" r="1.6" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="11.5" cy="5" r="1.6" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M4.5 5.1v5.8M11.5 6.6c0 2.6-2 3.4-5.6 4.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}

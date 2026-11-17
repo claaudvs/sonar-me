@@ -27,7 +27,9 @@ nombre de proyecto 16/24 peso 500; texto de apoyo 14/20; chips 13 peso 500.
 ## Componentes
 
 - **Fila de proyecto** (lista de dos líneas, mínimo 72 px): nombre + chip en
-  la primera línea, "Último escaneo: 6 nov 2026, 10:42" debajo, botón a la derecha.
+  la primera línea; debajo, reloj + "17/11/2026, 10:52" (tooltip "Último escaneo"),
+  un divisor y ícono de rama + rama git actual (cortada con "…" si es larga,
+  nombre completo en el tooltip). Botón a la derecha.
   Filas separadas por divisor de 1 px dentro de una superficie con radio 16.
 - **Chip de estado** (radio 8, alto 28): Aprobado (check), No aprobado (X),
   Sin análisis (contorno), Escaneando (tonal). Nunca solo color: siempre ícono o contorno.
