@@ -722,3 +722,45 @@ a {
   line-height: 18px;
   color: var(--on-surface-variant);
 }
+
+/* ---------- Herramientas (configuración) ---------- */
+.tools h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--on-surface-variant);
+  letter-spacing: 0.1px;
+}
+.tools ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tools__item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  color: var(--pass-fg);
+}
+.tools__item svg {
+  flex: none;
+  margin-top: 2px;
+}
+.tools__item--missing {
+  color: var(--fail-fg);
+}
+.tools__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--on-surface);
+}
+.tools__detail {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+}

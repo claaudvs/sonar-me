@@ -117,6 +117,7 @@ export const getSettings = () => invoke<Settings>("get_settings");
 export const saveSettings = (settings: Settings) => invoke<Settings>("save_settings", { settings });
 export const checkTools = () => invoke<ToolCheck[]>("check_tools");
 export const scanProject = (id: string) => invoke<void>("scan_project", { id });
+export const scanAll = () => invoke<void>("scan_all");
 export const cancelScan = (id: string) => invoke<void>("cancel_scan", { id });
 export const scanLog = (id: string) => invoke<ScanLogSnapshot>("scan_log", { id });
 export const scanStatuses = () => invoke<ScanStatus[]>("scan_statuses");
@@ -148,7 +149,7 @@ export const onScanLog = (cb: (l: ScanLogLine) => void): Promise<UnlistenFn> =>
   listen<ScanLogLine>("scan://log", (e) => cb(e.payload));
 
 /** Abre el selector de carpetas del sistema. `null` si el usuario cancela. */
-export async function pickFolder(): Promise<string | null> {
-  const picked = await open({ directory: true, multiple: false, title: "Elegir carpeta del proyecto" });
+export async function pickFolder(title = "Elegir carpeta del proyecto"): Promise<string | null> {
+  const picked = await open({ directory: true, multiple: false, title });
   return typeof picked === "string" ? picked : null;
 }

@@ -110,6 +110,11 @@ struct Inner {
 #[derive(Default)]
 pub struct Scanner {
     inner: Mutex<Inner>,
+    /// ¿La ventana está en segundo plano? Lo actualiza el evento de foco de
+    /// la ventana; leerlo no obliga a esperar al hilo principal.
+    background: AtomicBool,
+    /// La app se está cerrando: no avisar con notificaciones.
+    closing: AtomicBool,
 }
 
 impl Scanner {
@@ -127,12 +132,18 @@ impl Scanner {
     /// Al cerrar la app: vacía la cola y cancela el escaneo en curso.
     /// Devuelve `true` si hay un trabajador que todavía debe terminar de limpiar.
     pub fn shutdown(&self) -> bool {
+        self.closing.store(true, Ordering::Relaxed);
         let mut inner = self.lock();
         inner.queue.clear();
         if let Some((_, cancel)) = &inner.current {
             let _ = cancel.send(true);
         }
         inner.worker
+    }
+
+    /// Lo llama el evento de foco de la ventana principal.
+    pub fn set_focused(&self, focused: bool) {
+        self.background.store(!focused, Ordering::Relaxed);
     }
 
     pub fn worker_running(&self) -> bool {
@@ -194,6 +205,34 @@ fn first_label(kind: ProjectKind) -> &'static str {
 
 // ---------------------------------------------------------------- comandos
 
+/// Agrega un proyecto a la cola si no está ya en cola o escaneándose.
+/// Devuelve `true` si hay que lanzar el trabajador.
+fn enqueue(app: &AppHandle, inner: &mut Inner, id: &str, kind: ProjectKind) -> bool {
+    let busy = inner.queue.iter().any(|q| q == id) || inner.current.as_ref().is_some_and(|(c, _)| c == id);
+    if busy {
+        // Ya está en cola o escaneándose: no se encola dos veces.
+        return false;
+    }
+    inner.queue.push_back(id.to_string());
+    // Log nuevo para este escaneo; `next` sigue contando para que el
+    // panel abierto distinga las líneas nuevas de las viejas.
+    inner.logs.entry(id.to_string()).or_default().lines.clear();
+    // Se avisa antes de soltar el candado: así el trabajador no puede
+    // marcarlo "escaneando" antes de que salga este "en cola".
+    put_status(
+        app,
+        inner,
+        ScanStatus {
+            id: id.to_string(),
+            state: ScanState::Queued,
+            step: 1,
+            total_steps: total_steps(kind),
+            label: "En cola".into(),
+        },
+    );
+    !std::mem::replace(&mut inner.worker, true)
+}
+
 #[tauri::command]
 pub async fn scan_project(
     app: AppHandle,
@@ -209,35 +248,27 @@ pub async fn scan_project(
         .find(|p| p.id == id)
         .map(|p| p.kind)
         .ok_or("Ese proyecto ya no está en la lista.")?;
+    let start_worker = enqueue(&app, &mut scanner.lock(), &id, kind);
+    drop(projects);
 
-    let start_worker = {
+    if start_worker {
+        tauri::async_runtime::spawn(worker(app));
+    }
+    Ok(())
+}
+
+/// Encola todos los proyectos de la lista, en orden (los que ya están en cola
+/// o escaneándose se saltan).
+#[tauri::command]
+pub async fn scan_all(app: AppHandle, state: State<'_, AppState>, scanner: State<'_, Scanner>) -> Result<(), String> {
+    let projects = state.projects.lock().await;
+    let mut start_worker = false;
+    {
         let mut inner = scanner.lock();
-        let busy = inner.queue.iter().any(|q| q == &id)
-            || inner.current.as_ref().is_some_and(|(c, _)| c == &id);
-        if busy {
-            // Ya está en cola o escaneándose: no se encola dos veces.
-            return Ok(());
+        for p in projects.iter() {
+            start_worker |= enqueue(&app, &mut inner, &p.id, p.kind);
         }
-        inner.queue.push_back(id.clone());
-        // Log nuevo para este escaneo; `next` sigue contando para que el
-        // panel abierto distinga las líneas nuevas de las viejas.
-        let log = inner.logs.entry(id.clone()).or_default();
-        log.lines.clear();
-        // Se avisa antes de soltar el candado: así el trabajador no puede
-        // marcarlo "escaneando" antes de que salga este "en cola".
-        put_status(
-            &app,
-            &mut inner,
-            ScanStatus {
-                id,
-                state: ScanState::Queued,
-                step: 1,
-                total_steps: total_steps(kind),
-                label: "En cola".into(),
-            },
-        );
-        !std::mem::replace(&mut inner.worker, true)
-    };
+    }
     drop(projects);
 
     if start_worker {
@@ -335,13 +366,43 @@ async fn worker(app: AppHandle) {
                 .and_then(|log| log.lines.iter().rev().find_map(|l| crate::sonar::ce_task_id(l)));
             crate::sonar::spawn_refresh(&app, id.clone(), task);
         }
-        // Estado final y "ya no está activo" bajo el mismo candado: así un
-        // "Escanear" pulsado justo ahora no queda tapado por el estado final.
-        let scanner = app.state::<Scanner>();
-        let mut inner = scanner.lock();
-        put_status(&app, &mut inner, final_status);
-        inner.current = None;
+        let final_state = final_status.state;
+        {
+            // Estado final y "ya no está activo" bajo el mismo candado: así un
+            // "Escanear" pulsado justo ahora no queda tapado por el estado final.
+            let scanner = app.state::<Scanner>();
+            let mut inner = scanner.lock();
+            put_status(&app, &mut inner, final_status);
+            inner.current = None;
+        }
+        notify_if_background(&app, &id, final_state).await;
     }
+}
+
+/// Notificación del sistema al terminar un escaneo, solo si la ventana no
+/// está al frente (si el usuario la está mirando, ya lo ve en la fila).
+async fn notify_if_background(app: &AppHandle, id: &str, scan_state: ScanState) {
+    use tauri_plugin_notification::NotificationExt;
+
+    let body = match scan_state {
+        ScanState::Ok => "Escaneo enviado. SonarQube lo procesa en unos segundos.",
+        ScanState::Error => "El escaneo falló. Abre el log para ver el motivo.",
+        _ => return,
+    };
+    let scanner = app.state::<Scanner>();
+    if !scanner.background.load(Ordering::Relaxed) || scanner.closing.load(Ordering::Relaxed) {
+        return;
+    }
+    let name = app
+        .state::<AppState>()
+        .projects
+        .lock()
+        .await
+        .iter()
+        .find(|p| p.id == id)
+        .map(|p| p.name.clone())
+        .unwrap_or_else(|| "Proyecto".into());
+    let _ = app.notification().builder().title(name).body(body).show();
 }
 
 struct WorkerGuard(AppHandle);

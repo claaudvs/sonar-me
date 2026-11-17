@@ -36,6 +36,15 @@ pub fn run() {
             app.manage(sonar::Sonar::default());
             Ok(())
         })
+        // El foco de la ventana se guarda para decidir si notificar al terminar
+        // un escaneo (consultarlo desde otro hilo obligaría a esperar al principal).
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(focused) = event {
+                if window.label() == "main" {
+                    window.state::<scanner::Scanner>().set_focused(*focused);
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             settings::get_settings,
             settings::save_settings,
@@ -46,6 +55,7 @@ pub fn run() {
             projects::suggest_projects,
             tools::check_tools,
             scanner::scan_project,
+            scanner::scan_all,
             scanner::cancel_scan,
             scanner::scan_log,
             scanner::scan_statuses,

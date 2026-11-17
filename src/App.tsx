@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { AddProjectDialog, type AddOptions } from "./components/AddProjectDialog";
-import { PlayIcon, PlusIcon } from "./components/icons";
+import { PlayIcon, PlusIcon, SettingsIcon } from "./components/icons";
 import { ProjectList } from "./components/ProjectList";
 import { LogDialog } from "./components/LogDialog";
+import { SettingsDialog } from "./components/SettingsDialog";
 import { Snackbar } from "./components/Snackbar";
 import { ToolsBanner } from "./components/ToolsBanner";
 import {
@@ -13,6 +14,7 @@ import {
   onScanStatus,
   onSonarProject,
   removeProject,
+  scanAll,
   scanProject,
   scanStatuses,
   sonarCreateProject,
@@ -38,6 +40,7 @@ function App() {
   const [statuses, setStatuses] = useState<Record<string, ScanStatus>>({});
   const [tools, setTools] = useState<ToolCheck[]>([]);
   const [logId, setLogId] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // Lo que dice SonarQube. Si no responde, se usa la fecha guardada localmente.
   const [sonar, setSonar] = useState<SonarStatus | null>(null);
   const [sonarInfo, setSonarInfo] = useState<Record<string, SonarProject> | null>(null);
@@ -81,12 +84,16 @@ function App() {
     }
   }, []);
 
-  useEffect(() => {
-    reload();
+  const refreshTools = useCallback(() => {
     checkTools()
       .then(setTools)
       .catch(() => setTools([]));
-  }, [reload]);
+  }, []);
+
+  useEffect(() => {
+    reload();
+    refreshTools();
+  }, [reload, refreshTools]);
 
   // Primero se escucha y luego se pide el estado actual, para no perder cambios.
   useEffect(() => {
@@ -112,6 +119,14 @@ function App() {
   const scan = async (id: string) => {
     try {
       await scanProject(id);
+    } catch (e) {
+      setSnack(errorText(e));
+    }
+  };
+
+  const scanEverything = async () => {
+    try {
+      await scanAll();
     } catch (e) {
       setSnack(errorText(e));
     }
@@ -195,7 +210,24 @@ function App() {
             <PlusIcon />
             Agregar
           </button>
-          <button type="button" className="btn btn--filled btn--icon" disabled={projects.length === 0}>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => {
+              refreshTools();
+              setSettingsOpen(true);
+            }}
+            aria-label="Configuración"
+            title="Configuración"
+          >
+            <SettingsIcon />
+          </button>
+          <button
+            type="button"
+            className="btn btn--filled btn--icon"
+            disabled={projects.length === 0}
+            onClick={scanEverything}
+          >
             <PlayIcon />
             Escanear todos
           </button>
@@ -238,6 +270,18 @@ function App() {
           name={logProject.name}
           scanState={statuses[logProject.id]?.state}
           onClose={() => setLogId(null)}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsDialog
+          tools={tools}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={() => {
+            setSettingsOpen(false);
+            setSnack("Configuración guardada");
+            refreshTools();
+            refreshSonar();
+          }}
         />
       )}
       {snack && <Snackbar message={snack} onClose={closeSnack} />}
