@@ -1,4 +1,9 @@
 mod paths;
+mod projects;
+mod scanner;
+mod settings;
+mod state;
+mod tools;
 
 use tauri::Manager;
 
@@ -22,7 +27,40 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![])
-        .run(tauri::generate_context!())
-        .expect("error al iniciar la aplicación");
+        .setup(|app| {
+            // Carga configuración y proyectos guardados.
+            let state = state::AppState::load(app.handle())?;
+            app.manage(state);
+            app.manage(scanner::Scanner::default());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            settings::get_settings,
+            settings::save_settings,
+            projects::list_projects,
+            projects::inspect_folder,
+            projects::add_project,
+            projects::remove_project,
+            projects::suggest_projects,
+            tools::check_tools,
+            scanner::scan_project,
+            scanner::cancel_scan,
+            scanner::scan_log,
+            scanner::scan_statuses,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error al iniciar la aplicación")
+        .run(|app, event| {
+            // Al cerrar: cancelar el escaneo en curso (mata el árbol de procesos)
+            // y esperar hasta 15 s a que borre su carpeta temporal.
+            if let tauri::RunEvent::Exit = event {
+                let scanner = app.state::<scanner::Scanner>();
+                if scanner.shutdown() {
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+                    while scanner.worker_running() && std::time::Instant::now() < deadline {
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                }
+            }
+        });
 }

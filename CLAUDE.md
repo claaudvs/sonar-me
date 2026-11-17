@@ -22,13 +22,15 @@ escaneo y un botón Escanear. Permite agregar proyectos eligiendo su carpeta.
 - Comandos (`#[tauri::command]`): `list_projects`, `inspect_folder`,
   `add_project`, `remove_project`, `suggest_projects`, `get_settings`,
   `save_settings`, `check_tools`, `scan_project`, `scan_all`,
-  `cancel_scan`, `scan_log`, `sonar_status`, `sonar_create_project`.
+  `cancel_scan`, `scan_log`, `scan_statuses`, `sonar_status`, `sonar_create_project`.
 - Eventos de Rust a la interfaz (mismos tipos en Rust y en `src/lib/tauri.ts`):
   - `scan://status` → `{ id, state, step, totalSteps, label }`, con
     `state` = `queued | running | ok | error | cancelled`; `step` empieza en 1.
-  - `scan://log` → `{ id, line }` (una línea ya enmascarada).
+  - `scan://log` → `{ id, n, line }` (una línea ya enmascarada; `n` es su
+    número dentro del log, para no repetir líneas al abrir el panel).
   Rust guarda también el log del último escaneo de cada proyecto en memoria
-  para que `scan_log(id)` lo entregue al abrir el panel de log.
+  para que `scan_log(id)` lo entregue (`{ lines, next }`) al abrir el panel de log.
+  `scan_statuses` devuelve el estado actual de todos los escaneos al montar la interfaz.
 - Configuración (`workspace`, `sonarUrl`, `tokenFile`, opcionales `javaHome`
   y `scannerBin`) en el plugin `store`. Nada específico de una empresa
   (prefijos de carpetas, rutas personales) va en el código.
@@ -116,8 +118,9 @@ texto: el markup tiene los estilos exactos). CSS plano con variables en
 - Seguimos los hitos de `docs/PLAN.md`, uno a la vez. Al terminar cada
   hito (desde `src-tauri/` para cargo):
   - `cargo check`
-  - `cargo check --target x86_64-pc-windows-msvc` (verifica que compile en
-    Windows; requiere `rustup target add x86_64-pc-windows-msvc` una vez)
+  - `./scripts/check-windows.sh` desde la raíz (corre
+    `cargo check --target x86_64-pc-windows-msvc` con un `llvm-rc` falso,
+    porque macOS no trae uno; verifica que compile en Windows)
   - `npm run build`
   - resumen de lo hecho, y propón un commit.
 - Después de cada hito que toque Rust, usa el subagente

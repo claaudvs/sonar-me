@@ -1,6 +1,10 @@
 // Única puerta de entrada a Tauri desde React.
-// Aquí irán los `invoke` a los comandos de Rust y los `listen` a sus eventos.
+// Los `invoke` a los comandos de Rust y los `listen` a sus eventos van aquí.
 // Los tipos deben coincidir con los de Rust (ver CLAUDE.md).
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
 
 export type ScanState = "queued" | "running" | "ok" | "error" | "cancelled";
 
@@ -13,10 +17,32 @@ export interface ScanStatus {
   label: string;
 }
 
-/** Payload del evento `scan://log` (línea ya enmascarada). */
+/** Payload del evento `scan://log` (línea ya enmascarada). `n` = número de línea en el log. */
 export interface ScanLogLine {
   id: string;
+  n: number;
   line: string;
+}
+
+/** Respuesta de `scan_log`: líneas guardadas y el número de la próxima. */
+export interface ScanLogSnapshot {
+  lines: string[];
+  next: number;
+}
+
+/** Resultado del último escaneo hecho desde la app (`at` en ms). */
+export interface LastScan {
+  at: number;
+  state: ScanState;
+}
+
+export interface ToolCheck {
+  name: string;
+  ok: boolean;
+  detail: string;
+  help: string;
+  /** `false` = no impide escanear. */
+  required: boolean;
 }
 
 export type Gate = "pass" | "fail" | "none";
@@ -28,4 +54,80 @@ export interface ProjectView {
   gate: Gate;
   /** Fecha ISO del último análisis, o null si nunca se escaneó. */
   lastScan: string | null;
+}
+
+// ---------------------------------------------------------------- Rust ↔ React
+
+
+export type ProjectKind = "dotnet" | "js";
+export type Layer = "frontend" | "bff" | "business";
+
+export interface Project {
+  id: string;
+  name: string;
+  key: string;
+  path: string;
+  kind: ProjectKind;
+  solution?: string;
+  sources?: string;
+  layer: Layer;
+  lastScan?: LastScan;
+}
+
+/** Lo que Rust detecta en una carpeta (valores sugeridos). */
+export interface FolderInfo {
+  path: string;
+  folder: string;
+  kind: ProjectKind;
+  solutions: string[];
+  solution: string | null;
+  sources: string | null;
+  name: string;
+  key: string;
+  layer: Layer;
+}
+
+export interface NewProject {
+  path: string;
+  name: string;
+  key: string;
+  solution: string | null;
+  layer: Layer;
+}
+
+export interface Settings {
+  workspace: string;
+  sonarUrl: string;
+  tokenFile: string;
+  javaHome?: string;
+  scannerBin?: string;
+}
+
+/** Los errores de Rust llegan como string; esto los deja listos para mostrar. */
+export function errorText(e: unknown): string {
+  return typeof e === "string" ? e : e instanceof Error ? e.message : "Ocurrió un error inesperado.";
+}
+
+export const listProjects = () => invoke<Project[]>("list_projects");
+export const inspectFolder = (path: string) => invoke<FolderInfo>("inspect_folder", { path });
+export const addProject = (project: NewProject) => invoke<Project>("add_project", { project });
+export const removeProject = (id: string) => invoke<void>("remove_project", { id });
+export const suggestProjects = () => invoke<FolderInfo[]>("suggest_projects");
+export const getSettings = () => invoke<Settings>("get_settings");
+export const saveSettings = (settings: Settings) => invoke<Settings>("save_settings", { settings });
+export const checkTools = () => invoke<ToolCheck[]>("check_tools");
+export const scanProject = (id: string) => invoke<void>("scan_project", { id });
+export const cancelScan = (id: string) => invoke<void>("cancel_scan", { id });
+export const scanLog = (id: string) => invoke<ScanLogSnapshot>("scan_log", { id });
+export const scanStatuses = () => invoke<ScanStatus[]>("scan_statuses");
+
+export const onScanStatus = (cb: (s: ScanStatus) => void): Promise<UnlistenFn> =>
+  listen<ScanStatus>("scan://status", (e) => cb(e.payload));
+export const onScanLog = (cb: (l: ScanLogLine) => void): Promise<UnlistenFn> =>
+  listen<ScanLogLine>("scan://log", (e) => cb(e.payload));
+
+/** Abre el selector de carpetas del sistema. `null` si el usuario cancela. */
+export async function pickFolder(): Promise<string | null> {
+  const picked = await open({ directory: true, multiple: false, title: "Elegir carpeta del proyecto" });
+  return typeof picked === "string" ? picked : null;
 }

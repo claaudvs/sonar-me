@@ -21,7 +21,7 @@ Trabaja un hito a la vez. No avances sin que el anterior funcione.
 - Incluir los estados de fila: normal, en cola, escaneando (paso y barra), error.
 - Sin Rust todavía, solo interfaz.
 
-## Hito 2: registro de proyectos y configuración
+## Hito 2: registro de proyectos y configuración ✅
 - Configuración `{ workspace, sonarUrl, tokenFile, javaHome?, scannerBin? }`
   en el plugin `store`, con valores por defecto (`sonarUrl` =
   `http://localhost:9000`, `tokenFile` = `~/.sonar/token`, workspace vacío).
