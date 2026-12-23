@@ -101,25 +101,27 @@ export function GitRepoRow({
           </button>
         </div>
 
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={() => onLog(repo.id)}
-          aria-label={`Ver log de git de ${repo.name}`}
-          title="Ver log de git"
-        >
-          <LogIcon />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          disabled={busy || disabled}
-          onClick={() => onRemove(repo.id)}
-          aria-label={`Quitar ${repo.name} de la lista`}
-          title="Quitar de la lista"
-        >
-          <TrashIcon />
-        </button>
+        <div className="row__icons">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => onLog(repo.id)}
+            aria-label={`Ver log de git de ${repo.name}`}
+            title="Ver log de git"
+          >
+            <LogIcon />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            disabled={busy || disabled}
+            onClick={() => onRemove(repo.id)}
+            aria-label={`Quitar ${repo.name} de la lista`}
+            title="Quitar de la lista"
+          >
+            <TrashIcon />
+          </button>
+        </div>
       </div>
     </li>
   );
