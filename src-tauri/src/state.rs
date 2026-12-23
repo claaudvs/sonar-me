@@ -5,12 +5,14 @@
 
 use std::sync::Arc;
 
+use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Wry};
 use tauri_plugin_store::{Store, StoreBuilder};
 use tokio::sync::Mutex;
 
+use crate::git_tab::Repo;
 use crate::projects::Project;
 use crate::settings::Settings;
 
@@ -19,11 +21,15 @@ const KEY_SETTINGS: &str = "settings";
 const KEY_PROJECTS: &str = "projects";
 /// Proyectos guardados que no se pudieron leer. Se apartan aquí en vez de perderlos.
 const KEY_DISCARDED: &str = "projectsDescartados";
+/// Repositorios de la pestaña Git (lista aparte de los proyectos de Sonar).
+const KEY_REPOS: &str = "gitRepos";
+const KEY_REPOS_DISCARDED: &str = "gitReposDescartados";
 
 pub struct AppState {
     store: Arc<Store<Wry>>,
     pub settings: Mutex<Settings>,
     pub projects: Mutex<Vec<Project>>,
+    pub repos: Mutex<Vec<Repo>>,
 }
 
 impl AppState {
@@ -39,12 +45,14 @@ impl AppState {
             .get(KEY_SETTINGS)
             .and_then(|v| serde_json::from_value(v).ok())
             .unwrap_or_default();
-        let projects = load_projects(&store);
+        let projects = load_list::<Project>(&store, KEY_PROJECTS, KEY_DISCARDED);
+        let repos = load_list::<Repo>(&store, KEY_REPOS, KEY_REPOS_DISCARDED);
 
         Ok(Self {
             store,
             settings: Mutex::new(settings),
             projects: Mutex::new(projects),
+            repos: Mutex::new(repos),
         })
     }
 
@@ -54,6 +62,10 @@ impl AppState {
 
     pub fn save_projects(&self, projects: &[Project]) -> Result<(), String> {
         self.persist(KEY_PROJECTS, projects)
+    }
+
+    pub fn save_repos(&self, repos: &[Repo]) -> Result<(), String> {
+        self.persist(KEY_REPOS, repos)
     }
 
     /// Guarda una clave. Si escribir a disco falla, deja el store como estaba.
@@ -74,33 +86,33 @@ impl AppState {
     }
 }
 
-/// Lee los proyectos uno por uno: si alguno está dañado, se aparta y se
-/// conservan los demás (en vez de perder toda la lista).
-fn load_projects(store: &Store<Wry>) -> Vec<Project> {
-    let Some(Value::Array(items)) = store.get(KEY_PROJECTS) else {
+/// Lee una lista elemento por elemento: si alguno está dañado, se aparta en
+/// `discarded_key` y se conservan los demás (en vez de perder toda la lista).
+fn load_list<T: DeserializeOwned + Serialize>(store: &Store<Wry>, key: &str, discarded_key: &str) -> Vec<T> {
+    let Some(Value::Array(items)) = store.get(key) else {
         return Vec::new();
     };
 
-    let mut projects = Vec::new();
+    let mut list = Vec::new();
     let mut discarded = Vec::new();
     for item in items {
-        match serde_json::from_value::<Project>(item.clone()) {
-            Ok(p) => projects.push(p),
+        match serde_json::from_value::<T>(item.clone()) {
+            Ok(p) => list.push(p),
             Err(_) => discarded.push(item),
         }
     }
 
     if !discarded.is_empty() {
-        let mut all = match store.get(KEY_DISCARDED) {
+        let mut all = match store.get(discarded_key) {
             Some(Value::Array(prev)) => prev,
             _ => Vec::new(),
         };
         all.extend(discarded);
-        store.set(KEY_DISCARDED, Value::Array(all));
-        if let Ok(json) = serde_json::to_value(&projects) {
-            store.set(KEY_PROJECTS, json);
+        store.set(discarded_key, Value::Array(all));
+        if let Ok(json) = serde_json::to_value(&list) {
+            store.set(key, json);
         }
         let _ = store.save();
     }
-    projects
+    list
 }

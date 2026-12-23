@@ -831,3 +831,103 @@ a {
   height: 28px;
   width: auto;
 }
+
+/* ---------- Pestañas (Material 3, primarias) ---------- */
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--outline-variant);
+}
+.tabs__tab {
+  position: relative;
+  height: 48px;
+  padding: 0 24px;
+  border: 0;
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  cursor: pointer;
+}
+.tabs__tab:hover:not(:disabled) {
+  background: rgba(63, 81, 181, 0.08);
+}
+.tabs__tab--on {
+  color: var(--primary);
+}
+/* Indicador de 3 px con esquinas superiores redondeadas. */
+.tabs__tab--on::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--primary);
+}
+.tabs__tab:disabled {
+  color: var(--on-surface);
+  opacity: 0.38;
+  cursor: default;
+}
+.tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.tabpanel[hidden] {
+  display: none;
+}
+
+/* ---------- Pestaña Git ---------- */
+.row__main--git {
+  flex-wrap: wrap;
+}
+.branch-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.branch-picker__input {
+  width: 260px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--outline);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  outline: none;
+}
+.branch-picker__input:focus {
+  border: 2px solid var(--primary);
+  padding: 0 11px;
+}
+.btn--compact {
+  padding: 0 16px;
+}
+.row__link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.tools__action {
+  margin-left: auto;
+  height: 32px;
+  padding: 0 12px;
+  flex: none;
+}
+.icon-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+/* Un diálogo abierto sobre otro (el log sobre el resumen). */
+.scrim--top {
+  z-index: 11;
+}

@@ -145,3 +145,26 @@ export function BranchIcon() {
     </svg>
   );
 }
+
+export function SyncIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path
+        d="M14.5 7.5A5.6 5.6 0 0 0 4.2 5.6M3.5 10.5a5.6 5.6 0 0 0 10.3 1.9"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <path d="M4 2.8v3.1h3.1M14 15.2v-3.1h-3.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function CopyIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <rect x="6" y="6" width="9" height="9" rx="1.6" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M12 3.6V3.5A1.5 1.5 0 0 0 10.5 2h-6A1.5 1.5 0 0 0 3 3.5v6A1.5 1.5 0 0 0 4.5 11h.1" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}

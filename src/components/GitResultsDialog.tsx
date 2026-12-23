@@ -5,10 +5,18 @@ import { CheckIcon, CrossIcon } from "./icons";
 interface Props {
   results: GitResult[];
   onClose: () => void;
+  /** Título del diálogo. */
+  title?: string;
+  /** Qué no se pudo hacer: "actualizar", "cambiar de rama"… */
+  verb?: string;
+  /** Cómo llamar a cada elemento: "proyecto" o "repositorio". */
+  noun?: string;
+  /** Si está, cada fallo tiene un botón "Ver log". */
+  onLog?: (id: string) => void;
 }
 
-/** Resultado de "Actualizar a main" cuando algún proyecto no se pudo actualizar. */
-export function GitResultsDialog({ results, onClose }: Props) {
+/** Resultado de una operación de git cuando algún repositorio falló. */
+export function GitResultsDialog({ results, onClose, title = "Actualizar a main", verb = "actualizar", noun = "proyecto", onLog }: Props) {
   const titleId = useId();
   const failed = results.filter((r) => !r.ok).length;
 
@@ -23,9 +31,9 @@ export function GitResultsDialog({ results, onClose }: Props) {
       <section className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="dialog__body">
           <div className="dialog__head dialog__head--tight">
-            <h2 id={titleId}>Actualizar a main</h2>
+            <h2 id={titleId}>{title}</h2>
             <p className="dialog__text">
-              {failed === 1 ? "1 proyecto no se pudo actualizar." : `${failed} proyectos no se pudieron actualizar.`}
+              {failed === 1 ? `1 ${noun} no se pudo ${verb}.` : `${failed} ${noun}s no se pudieron ${verb}.`}
             </p>
           </div>
           <div className="tools">
@@ -37,6 +45,11 @@ export function GitResultsDialog({ results, onClose }: Props) {
                     <strong>{r.name}</strong>
                     <span className="tools__detail">{r.message}</span>
                   </span>
+                  {!r.ok && onLog && (
+                    <button type="button" className="btn btn--text tools__action" onClick={() => onLog(r.id)}>
+                      Ver log
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

@@ -103,11 +103,11 @@ struct Inner {
     worker: bool,
     statuses: HashMap<String, ScanStatus>,
     logs: HashMap<String, Log>,
-    /// "Actualizar a main" en curso: mientras tanto no se escanea.
+    /// Operación de git en curso (pestaña Git o "Actualizar a main"): mientras tanto no se escanea.
     git_busy: bool,
 }
 
-const GIT_BUSY: &str = "Espera a que termine «Actualizar a main» para escanear.";
+const GIT_BUSY: &str = "Espera a que termine la operación de git para escanear.";
 
 /// Estado de los escaneos. Usa un `Mutex` normal (no de tokio) porque
 /// nunca se mantiene tomado mientras se espera algo.
@@ -127,12 +127,12 @@ impl Scanner {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Marca el inicio de "Actualizar a main". Falla si hay escaneos en cola
+    /// Marca el inicio de una operación de git. Falla si hay escaneos en cola
     /// o en curso, o si ya hay otra actualización (todo bajo el mismo candado).
     pub fn begin_git(&self) -> Result<(), String> {
         let mut inner = self.lock();
         if inner.git_busy {
-            return Err("Ya se están actualizando los proyectos.".into());
+            return Err("Ya hay una operación de git en curso.".into());
         }
         if inner.current.is_some() || !inner.queue.is_empty() {
             return Err("Hay escaneos en curso: espera a que terminen para cambiar de rama.".into());
@@ -143,6 +143,11 @@ impl Scanner {
 
     pub fn end_git(&self) {
         self.lock().git_busy = false;
+    }
+
+    /// ¿Hay una operación de git en curso?
+    pub fn is_git_busy(&self) -> bool {
+        self.lock().git_busy
     }
 
     /// ¿Está en cola o escaneándose?

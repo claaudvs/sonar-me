@@ -2,10 +2,14 @@
 
 Marca, colores y reglas de uso en `assets/abyss-marca/README.md`.
 
-App de escritorio (Windows y macOS) para escanear proyectos locales en un
-SonarQube que corre en Docker (`http://localhost:9000`) con un solo clic.
-Muestra una lista de proyectos con su quality gate, la fecha del último
-escaneo y un botón Escanear. Permite agregar proyectos eligiendo su carpeta.
+App de escritorio (Windows y macOS) con tres pestañas:
+- **Sonar**: escanear proyectos locales en un SonarQube que corre en Docker
+  (`http://localhost:9000`) con un solo clic. Lista de proyectos con su quality
+  gate, la fecha del último escaneo y un botón Escanear.
+- **Git**: lista propia de repositorios (aparte de los proyectos de Sonar):
+  rama actual, `git fetch origin` en todos, ramas remotas y cambiar de rama
+  uno por uno o todos a la vez.
+- **Memory**: deshabilitada por ahora.
 
 ## Stack
 
@@ -30,6 +34,19 @@ escaneo y un botón Escanear. Permite agregar proyectos eligiendo su carpeta.
   y `git merge --ff-only origin/main`, en vez de `pull`, para no dejar merges
   a medias; salta los que tienen cambios sin confirmar, commit suelto, `main`
   local adelantado o son submódulos; no corre junto con escaneos).
+- Pestaña Git (`git_tab.rs`): `git_list_repos` (con rama actual y `dirty`),
+  `git_add_repo` (guarda la raíz del repositorio), `git_remove_repo`,
+  `git_branches` (ramas de `origin` conocidas, sin ir a la red),
+  `git_fetch_all` (`git fetch origin --prune`; el primero solo, para que una
+  posible ventana de credenciales aparezca una vez, y luego 4 a la vez), `git_switch`,
+  `git_switch_many` (uno a la vez) y `git_log` (comandos, salida completa y
+  código de salida de la última operación de un repositorio). Switch: si la
+  rama local existe, `git switch <rama>`; si no, `git switch --track origin/<rama>`.
+  Nunca cambia de rama con cambios sin confirmar ni desde un commit suelto.
+  Fetch y switch usan la misma marca "git ocupado" que `git_update_all`;
+  `switch` y `merge` tienen un límite de tiempo amplio (`WRITE_TIMEOUT`) porque
+  matarlos a la mitad deja `.git/index.lock`. Los errores de git que llegan a la
+  interfaz pasan por `mask_credentials` (URLs con usuario:clave).
 - Eventos de Rust a la interfaz (mismos tipos en Rust y en `src/lib/tauri.ts`):
   - `scan://status` → `{ id, state, step, totalSteps, label }`, con
     `state` = `queued | running | ok | error | cancelled`; `step` empieza en 1.
@@ -40,6 +57,8 @@ escaneo y un botón Escanear. Permite agregar proyectos eligiendo su carpeta.
   `scan_statuses` devuelve el estado actual de todos los escaneos al montar la interfaz.
   - `sonar://project` → `{ id, gate, analysisDate }` cuando SonarQube terminó
     de procesar un análisis (`gate` = `pass | fail | none`).
+  - `git://status` → `{ id, state, op }`, con `state` = `queued | running | ok | error`
+    y `op` = `fetch | switch` (pestaña Git).
 - Configuración (`workspace`, `sonarUrl`, `tokenFile`, opcionales `javaHome`
   y `scannerBin`) en el plugin `store`. Nada específico de una empresa
   (prefijos de carpetas, rutas personales) va en el código.

@@ -64,3 +64,14 @@ Trabaja un hito a la vez. No avances sin que el anterior funcione.
 
 > Hitos 3–6: compilan en macOS y Windows y pasan los tests, pero no se
 > probaron todavía contra un SonarQube real ni se generó el `.msi` en Windows.
+
+## Hito 7: pestañas y Git ✅
+- Pestañas Memory (deshabilitada) · Git · Sonar. Sonar es la pantalla de antes, sin cambios.
+- Git: agregar y quitar repositorios (lista propia), rama actual y aviso de cambios sin confirmar.
+- "Fetch de todos" (`git fetch origin --prune`, 4 a la vez) y ramas remotas en un campo con sugerencias
+  (se puede escribir para filtrar).
+- Cambiar de rama uno por uno o "Cambiar todos" (los que tienen una rama elegida distinta de la actual).
+- Si algo falla, modal con el log de git (comandos, salida y código de salida) y botón Copiar.
+
+Pendiente de elegir: "aplicar a todos", indicadores ↑↓ respecto de origin, grupos de repositorios,
+snapshot de ramas.

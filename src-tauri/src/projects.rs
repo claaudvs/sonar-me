@@ -88,7 +88,7 @@ pub struct NewProject {
 
 /// Convierte lo que escribió o pegó el usuario en una ruta absoluta.
 /// Acepta comillas alrededor (Windows "Copiar como ruta") y `~`.
-fn normalize_path(raw: &str) -> Result<PathBuf, String> {
+pub(crate) fn normalize_path(raw: &str) -> Result<PathBuf, String> {
     let trimmed = raw.trim().trim_matches('"').trim_matches('\'').trim();
     if trimmed.is_empty() {
         return Err("Escribe o elige la carpeta del proyecto.".into());

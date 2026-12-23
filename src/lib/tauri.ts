@@ -167,3 +167,45 @@ export async function pickFolder(title = "Elegir carpeta del proyecto"): Promise
   const picked = await open({ directory: true, multiple: false, title });
   return typeof picked === "string" ? picked : null;
 }
+
+// ---------------------------------------------------------------- pestaña Git
+
+/** Repositorio de la pestaña Git (lista aparte de los proyectos de Sonar). */
+export interface Repo {
+  id: string;
+  name: string;
+  /** Raíz del repositorio. */
+  path: string;
+  /** Rama actual (o los 7 primeros caracteres del commit si no hay rama). */
+  branch?: string;
+  /** Tiene cambios sin confirmar en archivos versionados. */
+  dirty?: boolean;
+}
+
+export type GitOpState = "queued" | "running" | "ok" | "error";
+
+/** Payload del evento `git://status`. */
+export interface GitStatus {
+  id: string;
+  state: GitOpState;
+  op: "fetch" | "switch";
+}
+
+export interface SwitchItem {
+  id: string;
+  branch: string;
+}
+
+export const gitListRepos = () => invoke<Repo[]>("git_list_repos");
+export const gitAddRepo = (path: string) => invoke<Repo>("git_add_repo", { path });
+export const gitRemoveRepo = (id: string) => invoke<void>("git_remove_repo", { id });
+/** Ramas de origin que conoce el repositorio, las más recientes primero (sin ir a la red). */
+export const gitBranches = (id: string) => invoke<string[]>("git_branches", { id });
+/** `git fetch origin --prune` en todos los repositorios. */
+export const gitFetchAll = () => invoke<GitResult[]>("git_fetch_all");
+export const gitSwitch = (id: string, branch: string) => invoke<GitResult>("git_switch", { id, branch });
+export const gitSwitchMany = (items: SwitchItem[]) => invoke<GitResult[]>("git_switch_many", { items });
+/** Comandos, salida completa y código de salida de la última operación del repositorio. */
+export const gitLog = (id: string) => invoke<string[]>("git_log", { id });
+export const onGitStatus = (cb: (s: GitStatus) => void): Promise<UnlistenFn> =>
+  listen<GitStatus>("git://status", (e) => cb(e.payload));

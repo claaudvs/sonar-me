@@ -1,4 +1,5 @@
 mod git;
+mod git_tab;
 mod paths;
 mod projects;
 mod scanner;
@@ -35,6 +36,7 @@ pub fn run() {
             app.manage(state);
             app.manage(scanner::Scanner::default());
             app.manage(sonar::Sonar::default());
+            app.manage(git_tab::GitTab::default());
             Ok(())
         })
         // El foco de la ventana se guarda para decidir si notificar al terminar
@@ -56,6 +58,14 @@ pub fn run() {
             projects::suggest_projects,
             tools::check_tools,
             git::git_update_all,
+            git_tab::git_list_repos,
+            git_tab::git_add_repo,
+            git_tab::git_remove_repo,
+            git_tab::git_branches,
+            git_tab::git_fetch_all,
+            git_tab::git_switch,
+            git_tab::git_switch_many,
+            git_tab::git_log,
             scanner::scan_project,
             scanner::scan_all,
             scanner::cancel_scan,

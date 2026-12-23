@@ -26,8 +26,12 @@ use crate::state::AppState;
 
 const BRANCH: &str = "main";
 /// Tiempo máximo por comando. `fetch` tiene más: puede abrir una ventana de login.
-const TIMEOUT: Duration = Duration::from_secs(120);
-const FETCH_TIMEOUT: Duration = Duration::from_secs(300);
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(120);
+pub(crate) const FETCH_TIMEOUT: Duration = Duration::from_secs(300);
+/// Comandos que reescriben archivos (`switch`, `merge`): matarlos a la mitad
+/// deja `.git/index.lock` y archivos a medio cambiar, así que el límite es amplio
+/// (hooks `post-checkout`, LFS o un antivirus lento pueden tardar).
+pub(crate) const WRITE_TIMEOUT: Duration = Duration::from_secs(1800);
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,8 +43,8 @@ pub struct GitResult {
     pub message: String,
 }
 
-/// Suelta la marca de "actualizando" al terminar, aunque algo falle.
-struct GitBusy<'a>(&'a Scanner);
+/// Suelta la marca de "git ocupado" al terminar, aunque algo falle.
+pub(crate) struct GitBusy<'a>(pub &'a Scanner);
 
 impl Drop for GitBusy<'_> {
     fn drop(&mut self) {
@@ -160,9 +164,9 @@ async fn update_repo(git: &Path, root: &Path) -> Result<String, String> {
         return Err(format!("{BRANCH} local tiene commits que no están en origin; no se cambió de rama."));
     }
 
-    run(git, root, &["switch", BRANCH]).await?;
+    run_timeout(git, root, &["switch", BRANCH], WRITE_TIMEOUT).await?;
     let before = run(git, root, &["rev-parse", "HEAD"]).await.unwrap_or_default();
-    run(git, root, &["merge", "--ff-only", &format!("origin/{BRANCH}")])
+    run_timeout(git, root, &["merge", "--ff-only", &format!("origin/{BRANCH}")], WRITE_TIMEOUT)
         .await
         .map_err(|e| format!("Quedó en {BRANCH}, pero no se pudo actualizar: {e}"))?;
     let after = run(git, root, &["rev-parse", "HEAD"]).await.unwrap_or_default();
@@ -174,9 +178,70 @@ async fn run(git: &Path, dir: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 /// Ejecuta `git <args>` en la carpeta y devuelve su salida, o el error de git.
-/// Si se acaba el tiempo, mata a git y a todos sus hijos (ssh, ventana de
-/// credenciales, hooks).
 async fn run_timeout(git: &Path, dir: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
+    let label = format!("git {}", args.first().copied().unwrap_or_default());
+    let out = exec(git, dir, args, timeout).await?;
+    if out.success() {
+        return Ok(out.stdout);
+    }
+    Err(format!("«{label}» falló: {}", out.reason()))
+}
+
+/// Salida completa de un comando git que llegó a terminar.
+pub(crate) struct GitOutput {
+    /// `None` si el proceso terminó por una señal (macOS).
+    pub code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+impl GitOutput {
+    pub fn success(&self) -> bool {
+        self.code == Some(0)
+    }
+
+    /// La línea que explica el error, sin usuario ni clave si trae una URL.
+    /// Las útiles de git empiezan con "error:" o "fatal:" (LC_ALL=C).
+    pub fn reason(&self) -> String {
+        let line = self
+            .stderr
+            .lines()
+            .chain(self.stdout.lines())
+            .map(str::trim)
+            .find(|l| l.starts_with("error:") || l.starts_with("fatal:"))
+            .or_else(|| self.stderr.lines().map(str::trim).rfind(|l| !l.is_empty() && !l.starts_with("hint:")))
+            .unwrap_or("sin detalle");
+        mask_credentials(line)
+    }
+}
+
+/// Una URL como `https://usuario:clave@host/repo` puede aparecer en los
+/// mensajes de git: se oculta la parte de usuario y clave.
+pub(crate) fn mask_credentials(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(i) = rest.find("://") {
+        let (head, tail) = rest.split_at(i + 3);
+        out.push_str(head);
+        let end = tail.find(|c: char| c == '/' || c.is_whitespace()).unwrap_or(tail.len());
+        let authority = &tail[..end];
+        match authority.rfind('@') {
+            Some(at) => {
+                out.push_str("****");
+                out.push_str(&authority[at..]);
+            }
+            None => out.push_str(authority),
+        }
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Ejecuta `git <args>` sin shell y devuelve su salida aunque falle.
+/// `Err` solo si no se pudo ejecutar o si se acabó el tiempo; en ese caso
+/// mata a git y a todos sus hijos (ssh, ventana de credenciales, hooks).
+pub(crate) async fn exec(git: &Path, dir: &Path, args: &[&str], timeout: Duration) -> Result<GitOutput, String> {
     let mut cmd = tokio::process::Command::new(git);
     cmd.args(args)
         .current_dir(dir)
@@ -191,8 +256,12 @@ async fn run_timeout(git: &Path, dir: &Path, args: &[&str], timeout: Duration) -
         // Los hooks del repositorio no tienen por qué ver el token de SonarQube.
         .env_remove("SONAR_TOKEN");
     // ssh nunca pregunta (passphrase, host desconocido); sigue usando ssh-agent
-    // y el llavero. Si el usuario ya configuró su propio comando, se respeta.
-    if std::env::var_os("GIT_SSH_COMMAND").is_none() && !has_ssh_command(git, dir).await {
+    // y el llavero. Si el usuario ya configuró su propio comando, se respeta
+    // (`GIT_SSH`, p. ej. plink de PuTTY en Windows, perdería contra `GIT_SSH_COMMAND`).
+    if std::env::var_os("GIT_SSH_COMMAND").is_none()
+        && std::env::var_os("GIT_SSH").is_none()
+        && !has_ssh_command(git, dir).await
+    {
         cmd.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
     }
 
@@ -234,20 +303,11 @@ async fn run_timeout(git: &Path, dir: &Path, args: &[&str], timeout: Duration) -
         }
     };
     let status = status.map_err(|e| format!("Error esperando a «{label}»: {e}"))?;
-    let stdout = String::from_utf8_lossy(&stdout).into_owned();
-    if status.success() {
-        return Ok(stdout);
-    }
-    let stderr = String::from_utf8_lossy(&stderr);
-    // Las líneas útiles de git empiezan con "error:" o "fatal:" (LC_ALL=C).
-    let reason = stderr
-        .lines()
-        .chain(stdout.lines())
-        .map(str::trim)
-        .find(|l| l.starts_with("error:") || l.starts_with("fatal:"))
-        .or_else(|| stderr.lines().map(str::trim).rfind(|l| !l.is_empty() && !l.starts_with("hint:")))
-        .unwrap_or("sin detalle");
-    Err(format!("«{label}» falló: {reason}"))
+    Ok(GitOutput {
+        code: status.code(),
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+    })
 }
 
 /// ¿El repositorio (o la configuración global) define `core.sshCommand`?
