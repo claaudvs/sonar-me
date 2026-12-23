@@ -1,3 +1,4 @@
+mod git;
 mod paths;
 mod projects;
 mod scanner;
@@ -54,6 +55,7 @@ pub fn run() {
             projects::remove_project,
             projects::suggest_projects,
             tools::check_tools,
+            git::git_update_all,
             scanner::scan_project,
             scanner::scan_all,
             scanner::cancel_scan,

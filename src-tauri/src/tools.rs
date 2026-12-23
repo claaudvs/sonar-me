@@ -77,6 +77,16 @@ pub async fn check_tools(state: State<'_, AppState>) -> Result<Vec<ToolCheck>, S
                 true,
             ),
             check(
+                "git",
+                paths::find_git().map(show),
+                if cfg!(target_os = "macos") {
+                    "Opcional: necesario para «Actualizar a main». Instálalo con: xcode-select --install".into()
+                } else {
+                    "Opcional: necesario para «Actualizar a main». Instálalo desde https://git-scm.com.".into()
+                },
+                false,
+            ),
+            check(
                 "Workspace",
                 workspace.map(show),
                 "Opcional: indica la carpeta de tus proyectos para recibir sugerencias al agregar.".into(),

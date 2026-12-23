@@ -122,6 +122,16 @@ export const saveSettings = (settings: Settings) => invoke<Settings>("save_setti
 export const checkTools = () => invoke<ToolCheck[]>("check_tools");
 export const scanProject = (id: string) => invoke<void>("scan_project", { id });
 export const scanAll = () => invoke<void>("scan_all");
+
+/** Resultado de "Actualizar a main" para un proyecto. */
+export interface GitResult {
+  id: string;
+  name: string;
+  ok: boolean;
+  message: string;
+}
+/** `git fetch origin`, `git switch main`, `git pull origin main` en todos los proyectos. */
+export const gitUpdateAll = () => invoke<GitResult[]>("git_update_all");
 export const cancelScan = (id: string) => invoke<void>("cancel_scan", { id });
 export const scanLog = (id: string) => invoke<ScanLogSnapshot>("scan_log", { id });
 export const scanStatuses = () => invoke<ScanStatus[]>("scan_statuses");

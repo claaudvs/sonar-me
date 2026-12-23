@@ -113,6 +113,29 @@ pub fn which(name: &str) -> Option<std::path::PathBuf> {
         .find_map(|d| program_in(d, name))
 }
 
+/// Ruta de `git`, si se puede usar.
+/// En macOS sin las Command Line Tools, `/usr/bin/git` existe pero al
+/// ejecutarlo abre el diálogo de instalación: en ese caso cuenta como ausente
+/// (`xcode-select -p` lo comprueba sin abrir nada).
+pub fn find_git() -> Option<std::path::PathBuf> {
+    let git = which("git")?;
+    #[cfg(target_os = "macos")]
+    if git == std::path::Path::new("/usr/bin/git") {
+        let clt_ok = std::process::Command::new("/usr/bin/xcode-select")
+            .arg("-p")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !clt_ok {
+            return None;
+        }
+    }
+    Some(git)
+}
+
 // ---------------------------------------------------------------- token
 
 /// Lee el token de SonarQube: primero el archivo configurado, luego `SONAR_TOKEN`.
@@ -256,17 +279,22 @@ pub fn find_sonar_scanner(configured: Option<&str>) -> Option<std::path::PathBuf
 /// proyecto puede estar dentro de un repositorio más grande.
 /// Con HEAD "suelto" (detached) devuelve los primeros 7 caracteres del commit.
 pub fn git_branch(dir: &std::path::Path) -> Option<String> {
-    let git_dir = dir.ancestors().find_map(|d| {
+    let (_, git_dir) = git_repo(dir)?;
+    parse_head(&std::fs::read_to_string(git_dir.join("HEAD")).ok()?)
+}
+
+/// Repositorio git que contiene una carpeta: `(raíz del repositorio, carpeta git)`.
+pub fn git_repo(dir: &std::path::Path) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    dir.ancestors().find_map(|d| {
         let dot_git = d.join(".git");
         if dot_git.is_dir() {
-            return Some(dot_git);
+            return Some((d.to_path_buf(), dot_git));
         }
         // Worktrees y submódulos: `.git` es un archivo "gitdir: <ruta>".
         let text = std::fs::read_to_string(&dot_git).ok()?;
         let target = text.trim().strip_prefix("gitdir:")?.trim();
-        Some(d.join(target))
-    })?;
-    parse_head(&std::fs::read_to_string(git_dir.join("HEAD")).ok()?)
+        Some((d.to_path_buf(), d.join(target)))
+    })
 }
 
 fn parse_head(head: &str) -> Option<String> {

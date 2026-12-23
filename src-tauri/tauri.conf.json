@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Sonar Local",
+  "productName": "Abyss",
   "version": "0.1.0",
   "identifier": "com.claud.sonar-me",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Sonar Local",
+        "title": "Abyss",
         "width": 960,
         "height": 720
       }

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { AddProjectDialog, type AddOptions } from "./components/AddProjectDialog";
-import { PlayIcon, PlusIcon, SettingsIcon } from "./components/icons";
+import { ConfirmGitDialog } from "./components/ConfirmGitDialog";
+import { GitResultsDialog } from "./components/GitResultsDialog";
+import { BranchIcon, PlayIcon, PlusIcon, SettingsIcon, Spinner } from "./components/icons";
 import { ProjectList } from "./components/ProjectList";
 import { LogDialog } from "./components/LogDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -10,6 +12,7 @@ import {
   cancelScan,
   checkTools,
   errorText,
+  gitUpdateAll,
   listProjects,
   onScanStatus,
   onSonarProject,
@@ -20,6 +23,7 @@ import {
   sonarCreateProject,
   sonarProjects,
   sonarStatus,
+  type GitResult,
   type Project,
   type ProjectView,
   type ScanStatus,
@@ -41,6 +45,9 @@ function App() {
   const [tools, setTools] = useState<ToolCheck[]>([]);
   const [logId, setLogId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [confirmGit, setConfirmGit] = useState(false);
+  const [gitResults, setGitResults] = useState<GitResult[] | null>(null);
   // Lo que dice SonarQube. Si no responde, se usa la fecha guardada localmente.
   const [sonar, setSonar] = useState<SonarStatus | null>(null);
   const [sonarInfo, setSonarInfo] = useState<Record<string, SonarProject> | null>(null);
@@ -138,6 +145,24 @@ function App() {
     }
   };
 
+  const updateToMain = async () => {
+    setConfirmGit(false);
+    setUpdating(true);
+    try {
+      const results = await gitUpdateAll();
+      await reload();
+      if (results.every((r) => r.ok)) {
+        setSnack(results.length === 1 ? "El proyecto quedó en main" : "Todos los proyectos quedaron en main");
+      } else {
+        setGitResults(results);
+      }
+    } catch (e) {
+      setSnack(errorText(e));
+    } finally {
+      setUpdating(false);
+    }
+  };
+
   const cancel = async (id: string) => {
     try {
       await cancelScan(id);
@@ -210,6 +235,7 @@ function App() {
 
   return (
     <div className="page">
+      <img className="brand" src="/logo-horizontal-abisal.svg" alt="ABYSS" width={139} height={28} />
       <header className="header">
         <div className="header__title">
           <h1>Proyectos</h1>
@@ -219,6 +245,16 @@ function App() {
           </span>
         </div>
         <div className="header__actions">
+          <button
+            type="button"
+            className="btn btn--outlined btn--icon"
+            disabled={projects.length === 0 || updating}
+            onClick={() => setConfirmGit(true)}
+            title="Cambia todos los proyectos a main y trae los últimos cambios de origin"
+          >
+            {updating ? <Spinner /> : <BranchIcon />}
+            {updating ? "Actualizando…" : "Actualizar a main"}
+          </button>
           <button type="button" className="btn btn--outlined btn--icon" onClick={() => setAdding(true)}>
             <PlusIcon />
             Agregar
@@ -238,7 +274,7 @@ function App() {
           <button
             type="button"
             className="btn btn--filled btn--icon"
-            disabled={projects.length === 0}
+            disabled={projects.length === 0 || updating}
             onClick={scanEverything}
           >
             <PlayIcon />
@@ -269,6 +305,7 @@ function App() {
         onCancel={cancel}
         onRemove={remove}
         onLog={setLogId}
+        scanDisabled={updating}
         newId={newId}
       />
 
@@ -285,6 +322,10 @@ function App() {
           onClose={() => setLogId(null)}
         />
       )}
+      {confirmGit && (
+        <ConfirmGitDialog count={projects.length} onConfirm={updateToMain} onClose={() => setConfirmGit(false)} />
+      )}
+      {gitResults && <GitResultsDialog results={gitResults} onClose={() => setGitResults(null)} />}
       {settingsOpen && (
         <SettingsDialog
           tools={tools}

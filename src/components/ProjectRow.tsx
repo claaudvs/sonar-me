@@ -11,6 +11,7 @@ interface Props {
   onCancel: (id: string) => void;
   onRemove: (id: string) => void;
   onLog: (id: string) => void;
+  scanDisabled?: boolean;
   /** Recién agregado: fila resaltada con la etiqueta "Nuevo". */
   isNew?: boolean;
 }
@@ -58,7 +59,7 @@ function Meta({ project }: { project: ProjectView }) {
   );
 }
 
-export function ProjectRow({ project, status, onScan, onCancel, onRemove, onLog, isNew }: Props) {
+export function ProjectRow({ project, status, onScan, onCancel, onRemove, onLog, scanDisabled, isNew }: Props) {
   const state = status?.state;
   const running = status?.state === "running" ? status : undefined;
   const progress = running && running.totalSteps > 0 ? (running.step / running.totalSteps) * 100 : 0;
@@ -101,6 +102,7 @@ export function ProjectRow({ project, status, onScan, onCancel, onRemove, onLog,
         <ScanButton
           name={project.name}
           scanState={state}
+          disabled={scanDisabled}
           onScan={() => onScan(project.id)}
           onCancel={() => onCancel(project.id)}
         />

@@ -6,10 +6,11 @@ interface Props {
   scanState?: ScanState;
   onScan: () => void;
   onCancel: () => void;
+  disabled?: boolean;
 }
 
 /** Botón de la fila: Escanear, o indicador + Cancelar/Quitar si está activo. */
-export function ScanButton({ name, scanState, onScan, onCancel }: Props) {
+export function ScanButton({ name, scanState, onScan, onCancel, disabled }: Props) {
   if (scanState === "running") {
     return (
       <div className="row-actions">
@@ -28,7 +29,7 @@ export function ScanButton({ name, scanState, onScan, onCancel }: Props) {
     );
   }
   return (
-    <button type="button" className="btn btn--tonal" onClick={onScan} aria-label={`Escanear ${name}`}>
+    <button type="button" className="btn btn--tonal" onClick={onScan} disabled={disabled} aria-label={`Escanear ${name}`}>
       <PlayIcon />
       Escanear
     </button>

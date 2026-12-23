@@ -1,4 +1,6 @@
-# Sonar Local
+# Abyss (antes «Sonar Local»)
+
+Marca, colores y reglas de uso en `assets/abyss-marca/README.md`.
 
 App de escritorio (Windows y macOS) para escanear proyectos locales en un
 SonarQube que corre en Docker (`http://localhost:9000`) con un solo clic.
@@ -23,7 +25,11 @@ escaneo y un botón Escanear. Permite agregar proyectos eligiendo su carpeta.
   `add_project`, `remove_project`, `suggest_projects`, `get_settings`,
   `save_settings`, `check_tools`, `scan_project`, `scan_all`,
   `cancel_scan`, `scan_log`, `scan_statuses`, `sonar_status`, `sonar_create_project`,
-  `sonar_projects` (gate y fecha de análisis de todos los proyectos).
+  `sonar_projects` (gate y fecha de análisis de todos los proyectos),
+  `git_update_all` (en cada repositorio: `git fetch origin`, `git switch main`
+  y `git merge --ff-only origin/main`, en vez de `pull`, para no dejar merges
+  a medias; salta los que tienen cambios sin confirmar, commit suelto, `main`
+  local adelantado o son submódulos; no corre junto con escaneos).
 - Eventos de Rust a la interfaz (mismos tipos en Rust y en `src/lib/tauri.ts`):
   - `scan://status` → `{ id, state, step, totalSteps, label }`, con
     `state` = `queued | running | ok | error | cancelled`; `step` empieza en 1.

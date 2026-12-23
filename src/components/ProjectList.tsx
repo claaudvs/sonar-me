@@ -8,10 +8,12 @@ interface Props {
   onCancel: (id: string) => void;
   onRemove: (id: string) => void;
   onLog: (id: string) => void;
+  /** Mientras se actualizan las ramas no se puede escanear. */
+  scanDisabled?: boolean;
   newId: string | null;
 }
 
-export function ProjectList({ projects, statuses, onScan, onCancel, onRemove, onLog, newId }: Props) {
+export function ProjectList({ projects, statuses, onScan, onCancel, onRemove, onLog, scanDisabled, newId }: Props) {
   if (projects.length === 0) {
     return (
       <div className="list list--empty">
@@ -31,6 +33,7 @@ export function ProjectList({ projects, statuses, onScan, onCancel, onRemove, on
           onCancel={onCancel}
           onRemove={onRemove}
           onLog={onLog}
+          scanDisabled={scanDisabled}
           isNew={p.id === newId}
         />
       ))}

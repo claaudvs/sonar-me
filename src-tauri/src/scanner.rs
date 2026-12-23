@@ -103,7 +103,11 @@ struct Inner {
     worker: bool,
     statuses: HashMap<String, ScanStatus>,
     logs: HashMap<String, Log>,
+    /// "Actualizar a main" en curso: mientras tanto no se escanea.
+    git_busy: bool,
 }
+
+const GIT_BUSY: &str = "Espera a que termine «Actualizar a main» para escanear.";
 
 /// Estado de los escaneos. Usa un `Mutex` normal (no de tokio) porque
 /// nunca se mantiene tomado mientras se espera algo.
@@ -121,6 +125,24 @@ impl Scanner {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         // Si un hilo falló con el candado tomado, seguimos con los datos que haya.
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Marca el inicio de "Actualizar a main". Falla si hay escaneos en cola
+    /// o en curso, o si ya hay otra actualización (todo bajo el mismo candado).
+    pub fn begin_git(&self) -> Result<(), String> {
+        let mut inner = self.lock();
+        if inner.git_busy {
+            return Err("Ya se están actualizando los proyectos.".into());
+        }
+        if inner.current.is_some() || !inner.queue.is_empty() {
+            return Err("Hay escaneos en curso: espera a que terminen para cambiar de rama.".into());
+        }
+        inner.git_busy = true;
+        Ok(())
+    }
+
+    pub fn end_git(&self) {
+        self.lock().git_busy = false;
     }
 
     /// ¿Está en cola o escaneándose?
@@ -248,7 +270,13 @@ pub async fn scan_project(
         .find(|p| p.id == id)
         .map(|p| p.kind)
         .ok_or("Ese proyecto ya no está en la lista.")?;
-    let start_worker = enqueue(&app, &mut scanner.lock(), &id, kind);
+    let start_worker = {
+        let mut inner = scanner.lock();
+        if inner.git_busy {
+            return Err(GIT_BUSY.into());
+        }
+        enqueue(&app, &mut inner, &id, kind)
+    };
     drop(projects);
 
     if start_worker {
@@ -265,6 +293,9 @@ pub async fn scan_all(app: AppHandle, state: State<'_, AppState>, scanner: State
     let mut start_worker = false;
     {
         let mut inner = scanner.lock();
+        if inner.git_busy {
+            return Err(GIT_BUSY.into());
+        }
         for p in projects.iter() {
             start_worker |= enqueue(&app, &mut inner, &p.id, p.kind);
         }
