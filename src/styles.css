@@ -835,6 +835,7 @@ a {
 /* ---------- Pestañas (Material 3, primarias) ---------- */
 .tabs {
   display: flex;
+  justify-content: center;
   border-bottom: 1px solid var(--outline-variant);
 }
 .tabs__tab {

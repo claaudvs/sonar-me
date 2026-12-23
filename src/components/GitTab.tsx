@@ -119,6 +119,8 @@ export function GitTab({ active }: Props) {
     setBusy("fetch");
     try {
       const res = await gitFetchAll();
+      // Las ramas pueden haber cambiado: se empieza con los campos vacíos.
+      setSelected({});
       await reload();
       if (res.every((r) => r.ok)) {
         setSnack(res.length === 1 ? "Ramas actualizadas desde origin" : `Ramas actualizadas en ${res.length} repositorios`);
